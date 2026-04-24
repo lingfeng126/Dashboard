@@ -32,6 +32,7 @@ interface DashboardState {
   selectedWidgetId: string | null
   dashboardId: string | null
   isDirty: boolean
+  draggingWidgetType: string | null
 }
 
 interface DashboardActions {
@@ -44,6 +45,7 @@ interface DashboardActions {
   setSchema: (schema: DashboardSchema) => void
   setDashboardId: (id: string) => void
   markClean: () => void
+  setDraggingWidgetType: (type: string | null) => void
 }
 
 let nextWidgetCounter = 3
@@ -64,6 +66,7 @@ export const useDashboardStore = create<DashboardState & DashboardActions>((set)
   selectedWidgetId: null,
   dashboardId: null,
   isDirty: false,
+  draggingWidgetType: null,
 
   addWidget: (type, itemOverrides = {}) => {
     const def = registry.get(type)
@@ -134,4 +137,5 @@ export const useDashboardStore = create<DashboardState & DashboardActions>((set)
   setSchema: (schema) => set({ schema, isDirty: false }),
   setDashboardId: (id) => set({ dashboardId: id }),
   markClean: () => set({ isDirty: false }),
+  setDraggingWidgetType: (type) => set({ draggingWidgetType: type }),
 }))
