@@ -125,6 +125,14 @@ export function Canvas() {
                   ) : (
                     <div className="text-xs text-red-500">Unknown widget: {component.type}</div>
                   )}
+                  {/* Overlay captures clicks in edit mode — needed for iframe-based widgets
+                      where mouse events don't bubble out of the iframe */}
+                  {isEdit && !isSelected && (
+                    <div
+                      className="absolute inset-0 cursor-pointer"
+                      onClick={() => selectWidget(item.id)}
+                    />
+                  )}
                   {isEdit && isSelected && (
                     <button
                       onClick={(e) => {
