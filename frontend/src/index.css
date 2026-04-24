@@ -1,3 +1,29 @@
 @import "tailwindcss";
 @import "react-grid-layout/css/styles.css";
 @import "react-resizable/css/styles.css";
+
+/* Drop placeholder */
+.react-grid-placeholder {
+  background: rgb(219 234 254) !important; /* blue-100 */
+  border: 2px dashed rgb(96 165 250) !important; /* blue-400 */
+  border-radius: 8px !important;
+  opacity: 0.8 !important;
+}
+
+/* Resize handles — only visible on hover or when widget is selected */
+.react-resizable-handle {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.react-grid-item:hover .react-resizable-handle,
+.react-grid-item.react-draggable-dragging .react-resizable-handle {
+  opacity: 1;
+}
+
+/* Style the SE and SW handles */
+.react-resizable-handle::after {
+  border-color: rgb(96 165 250) !important; /* blue-400 */
+  width: 8px !important;
+  height: 8px !important;
+}
