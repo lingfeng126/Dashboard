@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HostMessage, WidgetMessage } from '@/core/types'
+import { useDashboardStore } from '@/store/dashboardStore'
 
 interface Props {
   props: Record<string, unknown>
@@ -9,56 +10,69 @@ export function IframeWidgetHost({ props }: Props) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const [error, setError] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
-  const prevPropsRef = useRef<Record<string, unknown> | null>(null)
+  const prevCodeRef = useRef<string | undefined>(undefined)
+
+  const widgetOutputs = useDashboardStore((s) => s.widgetOutputs)
+  const setWidgetOutput = useDashboardStore((s) => s.setWidgetOutput)
+
+  const widgetId = props._widgetId as string | undefined
+
+  /** Merge _outputs into props before sending to the iframe */
+  function mergedProps(base: Record<string, unknown>) {
+    return { ...base, _outputs: widgetOutputs }
+  }
 
   function post(msg: HostMessage) {
     iframeRef.current?.contentWindow?.postMessage(msg, '*')
   }
 
-  // Handle messages from the iframe
+  // Listen for messages from the iframe
   useEffect(() => {
     function onMessage(e: MessageEvent) {
       if (e.source !== iframeRef.current?.contentWindow) return
       const msg = e.data as WidgetMessage
+
       if (msg.type === 'ready') {
         setReady(true)
         setError(null)
-        post({ type: 'mount', props })
-        prevPropsRef.current = props
+        post({ type: 'mount', props: mergedProps(props) })
       }
+
       if (msg.type === 'error') {
         setError(msg.message)
+      }
+
+      if (msg.type === 'event' && widgetId) {
+        setWidgetOutput(widgetId, msg.payload)
       }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  // props intentionally excluded — handled separately below
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [props, widgetOutputs, widgetId])
 
-  // Load / reload when code changes
+  // Reload when code changes
   useEffect(() => {
     const code = props.code as string | undefined
-    if (!code) return
+    if (!code || code === prevCodeRef.current) return
+    prevCodeRef.current = code
     setReady(false)
-    prevPropsRef.current = null
-    // Small delay lets the iframe finish any previous unmount
     const t = setTimeout(() => post({ type: 'load', code }), 50)
     return () => clearTimeout(t)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.code])
 
-  // Send update when non-code props change
+  // Send update when props or any widget's output changes
   useEffect(() => {
-    if (!ready || !prevPropsRef.current) return
-    if (props.code !== prevPropsRef.current.code) return // handled by load effect
-    post({ type: 'update', props })
-    prevPropsRef.current = props
-  }, [props, ready])
+    if (!ready) return
+    post({ type: 'update', props: mergedProps(props) })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props, widgetOutputs, ready])
 
-  // Unmount on component destroy
+  // Unmount on destroy
   useEffect(() => {
     return () => post({ type: 'unmount' })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return (

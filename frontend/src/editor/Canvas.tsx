@@ -121,7 +121,8 @@ export function Canvas() {
               >
                 <div className="h-full p-3 relative">
                   {def ? (
-                    def.render(component.props)
+                    // Inject _widgetId so iframe widgets can register their outputs
+                    def.render({ ...component.props, _widgetId: item.id })
                   ) : (
                     <div className="text-xs text-red-500">Unknown widget: {component.type}</div>
                   )}

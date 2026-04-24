@@ -33,6 +33,8 @@ interface DashboardState {
   dashboardId: string | null
   isDirty: boolean
   draggingWidgetType: string | null
+  /** Runtime-only: last event payload fired by each widget, keyed by widget id */
+  widgetOutputs: Record<string, unknown>
 }
 
 interface DashboardActions {
@@ -46,6 +48,7 @@ interface DashboardActions {
   setDashboardId: (id: string) => void
   markClean: () => void
   setDraggingWidgetType: (type: string | null) => void
+  setWidgetOutput: (widgetId: string, payload: unknown) => void
 }
 
 let nextWidgetCounter = 3
@@ -67,6 +70,7 @@ export const useDashboardStore = create<DashboardState & DashboardActions>((set)
   dashboardId: null,
   isDirty: false,
   draggingWidgetType: null,
+  widgetOutputs: {},
 
   addWidget: (type, itemOverrides = {}) => {
     const def = registry.get(type)
@@ -138,4 +142,8 @@ export const useDashboardStore = create<DashboardState & DashboardActions>((set)
   setDashboardId: (id) => set({ dashboardId: id }),
   markClean: () => set({ isDirty: false }),
   setDraggingWidgetType: (type) => set({ draggingWidgetType: type }),
+  setWidgetOutput: (widgetId, payload) =>
+    set((state) => ({
+      widgetOutputs: { ...state.widgetOutputs, [widgetId]: payload },
+    })),
 }))
