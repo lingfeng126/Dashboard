@@ -73,9 +73,10 @@
 
           if (msg.type === 'update') {
             if (widget && typeof widget.update === 'function') {
+              // update(props) — note: root is NOT passed, use document.getElementById('root')
               widget.update(msg.props);
             } else if (widget) {
-              // Fallback: remount on update
+              // Fallback: remount on update if no update() defined
               widget.mount(document.getElementById('root'), msg.props);
             }
           }
