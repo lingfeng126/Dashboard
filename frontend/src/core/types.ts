@@ -20,18 +20,45 @@ export interface DashboardSchema {
   }>
 }
 
-export type ConfigFieldType = 'string' | 'number' | 'boolean'
+// ── JSON Schema subset for widget config ─────────────────────────────────────
 
-export interface ConfigField {
-  type: ConfigFieldType
-  label: string
+export interface JSONSchemaProperty {
+  type: 'string' | 'number' | 'integer' | 'boolean'
+  title: string
+  description?: string
+  enum?: string[]
   default?: unknown
+  minimum?: number
+  maximum?: number
+  /** Render as multiline textarea (string fields only) */
+  multiline?: boolean
+}
+
+export interface WidgetConfigSchema {
+  type: 'object'
+  properties: Record<string, JSONSchemaProperty>
+  required?: string[]
 }
 
 export interface WidgetDefinition {
   type: string
   name: string
   render: (props: Record<string, unknown>) => ReactNode
-  configSchema: Record<string, ConfigField>
+  configSchema: WidgetConfigSchema
   defaultProps: Record<string, unknown>
 }
+
+// ── Iframe sandbox postMessage protocol ──────────────────────────────────────
+
+/** Messages sent from the host (React app) to the iframe */
+export type HostMessage =
+  | { type: 'load'; code: string }
+  | { type: 'mount'; props: Record<string, unknown> }
+  | { type: 'update'; props: Record<string, unknown> }
+  | { type: 'unmount' }
+
+/** Messages sent from the iframe back to the host */
+export type WidgetMessage =
+  | { type: 'ready' }
+  | { type: 'event'; payload: unknown }
+  | { type: 'error'; message: string }

@@ -19,8 +19,12 @@ export const textWidgetDefinition: WidgetDefinition = {
   name: 'Text',
   render: (props) => <TextWidget {...(props as TextProps)} />,
   configSchema: {
-    title: { type: 'string', label: 'Title', default: 'Note' },
-    content: { type: 'string', label: 'Content', default: 'Enter text here...' },
+    type: 'object',
+    properties: {
+      title: { type: 'string', title: 'Title', default: 'Note' },
+      content: { type: 'string', title: 'Content', multiline: true, default: 'Enter text here...' },
+    },
+    required: ['title'],
   },
   defaultProps: {
     title: 'Note',
