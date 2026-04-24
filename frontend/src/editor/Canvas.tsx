@@ -3,6 +3,9 @@ import ReactGridLayout from 'react-grid-layout'
 import { useDashboardStore } from '@/store/dashboardStore'
 import { registry } from '@/core/registry'
 
+const ROW_HEIGHT = 60
+const PADDING = 16 // matches p-4
+
 export function Canvas() {
   const {
     schema,
@@ -37,31 +40,54 @@ export function Canvas() {
     y: item.y,
     w: item.w,
     h: item.h,
+    // static in view mode — fully locks drag and resize
+    static: !isEdit,
   }))
-
-  // Build the dropping placeholder size from the widget's defaults
-  const droppingDef = draggingWidgetType ? registry.get(draggingWidgetType) : null
-  const droppingItem = droppingDef
-    ? { i: '__dropping__', w: 6, h: 3 }
-    : undefined
 
   function handleLayoutChange(newLayout: ReactGridLayout.Layout[]) {
     if (!isEdit) return
-    // Filter out the dropping placeholder
-    const real = newLayout.filter((l) => l.i !== '__dropping__')
-    updateLayout(real.map((l) => ({ id: l.i, x: l.x, y: l.y, w: l.w, h: l.h })))
+    updateLayout(newLayout.map((l) => ({ id: l.i, x: l.x, y: l.y, w: l.w, h: l.h })))
   }
 
-  function handleDrop(_layout: ReactGridLayout.Layout[], item: ReactGridLayout.Layout) {
-    const type = draggingWidgetType ?? item.i
-    if (!type || type === '__dropping__') return
-    addWidget(type, { x: item.x, y: item.y, w: item.w, h: item.h })
+  // --- External drop: handled at container level (more reliable than isDroppable) ---
+
+  function handleDragOver(e: React.DragEvent<HTMLDivElement>) {
+    if (!isEdit || !e.dataTransfer.types.includes('widgettype')) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault()
+    const type = e.dataTransfer.getData('widgetType')
+    if (!type || !isEdit) return
+
+    const rect = containerRef.current!.getBoundingClientRect()
+    const colWidth = width / schema.layout.columns
+    const scrollTop = containerRef.current!.scrollTop
+
+    const relX = e.clientX - rect.left - PADDING
+    const relY = e.clientY - rect.top - PADDING + scrollTop
+
+    const widgetW = 6
+    const col = Math.max(0, Math.min(Math.floor(relX / colWidth), schema.layout.columns - widgetW))
+    const row = Math.max(0, Math.floor(relY / ROW_HEIGHT))
+
+    addWidget(type, { x: col, y: row, w: widgetW, h: 3 })
     setDraggingWidgetType(null)
   }
 
   return (
-    <div ref={containerRef} className="flex-1 overflow-auto bg-gray-50 p-4">
-      {schema.layout.items.length === 0 && !draggingWidgetType ? (
+    <div
+      ref={containerRef}
+      className={[
+        'flex-1 overflow-auto bg-gray-50 p-4',
+        isEdit && draggingWidgetType ? 'outline-2 outline-dashed outline-blue-300 outline-offset-[-8px]' : '',
+      ].join(' ')}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
+      {schema.layout.items.length === 0 ? (
         <div className="h-full flex items-center justify-center text-gray-400 text-sm">
           {isEdit ? 'Drag a widget from the palette or click to add.' : 'No widgets yet.'}
         </div>
@@ -70,14 +96,11 @@ export function Canvas() {
           className="layout"
           layout={layout}
           cols={schema.layout.columns}
-          rowHeight={60}
+          rowHeight={ROW_HEIGHT}
           width={width}
           isDraggable={isEdit}
           isResizable={isEdit}
-          isDroppable={isEdit}
-          droppingItem={droppingItem}
           onLayoutChange={handleLayoutChange}
-          onDrop={handleDrop}
           resizeHandles={['se', 'sw']}
         >
           {schema.layout.items.map((item) => {
@@ -91,7 +114,7 @@ export function Canvas() {
                 key={item.id}
                 onClick={() => isEdit && selectWidget(item.id)}
                 className={[
-                  'bg-white rounded-lg border overflow-hidden transition-shadow group',
+                  'bg-white rounded-lg border overflow-hidden transition-shadow',
                   isEdit ? 'cursor-pointer hover:shadow-md' : '',
                   isSelected ? 'ring-2 ring-blue-500 border-blue-300' : 'border-gray-200',
                 ].join(' ')}

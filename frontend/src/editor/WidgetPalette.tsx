@@ -16,6 +16,7 @@ export function WidgetPalette() {
           onClick={() => addWidget(def.type)}
           onDragStart={(e) => {
             setDraggingWidgetType(def.type)
+            // Note: browsers lowercase all dataTransfer keys
             e.dataTransfer.setData('widgetType', def.type)
             e.dataTransfer.effectAllowed = 'copy'
           }}
