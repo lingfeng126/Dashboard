@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { font-family: system-ui, sans-serif; overflow: hidden; }
+      #root { width: 100%; height: 100vh; }
+      #error {
+        display: none;
+        padding: 8px;
+        background: #fee2e2;
+        color: #991b1b;
+        font-size: 12px;
+        font-family: monospace;
+        white-space: pre-wrap;
+        overflow: auto;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="error"></div>
+    <script>
+      var widget = null;
+      var pendingMount = null;
+
+      function showError(msg) {
+        var el = document.getElementById('error');
+        el.style.display = 'block';
+        el.textContent = 'Widget error:\n' + msg;
+        document.getElementById('root').style.display = 'none';
+        window.parent.postMessage({ type: 'error', message: msg }, '*');
+      }
+
+      function clearError() {
+        var el = document.getElementById('error');
+        el.style.display = 'none';
+        document.getElementById('root').style.display = '';
+      }
+
+      window.addEventListener('message', function(e) {
+        var msg = e.data;
+        if (!msg || !msg.type) return;
+
+        try {
+          if (msg.type === 'load') {
+            clearError();
+            // Wrap in IIFE; code must assign to `widget` variable
+            var factory = new Function(
+              '"use strict";\n' +
+              'var widget;\n' +
+              msg.code + '\n' +
+              'return widget;'
+            );
+            widget = factory();
+            if (!widget || typeof widget.mount !== 'function') {
+              throw new Error('Widget must expose { mount(root, props) } as `var widget = ...`');
+            }
+            window.parent.postMessage({ type: 'ready' }, '*');
+            // If a mount was queued before load finished, run it now
+            if (pendingMount) {
+              widget.mount(document.getElementById('root'), pendingMount);
+              pendingMount = null;
+            }
+          }
+
+          if (msg.type === 'mount') {
+            if (!widget) { pendingMount = msg.props; return; }
+            widget.mount(document.getElementById('root'), msg.props);
+          }
+
+          if (msg.type === 'update') {
+            if (widget && typeof widget.update === 'function') {
+              widget.update(msg.props);
+            } else if (widget) {
+              // Fallback: remount on update
+              widget.mount(document.getElementById('root'), msg.props);
+            }
+          }
+
+          if (msg.type === 'unmount') {
+            if (widget && typeof widget.unmount === 'function') {
+              widget.unmount();
+            }
+            widget = null;
+            document.getElementById('root').innerHTML = '';
+          }
+        } catch (err) {
+          showError(String(err));
+        }
+      });
+    </script>
+  </body>
+</html>
