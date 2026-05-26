@@ -17,16 +17,17 @@ export function IframeWidgetHost({ props }: Props) {
 
   const widgetId = props._widgetId as string | undefined
 
-  /** Merge _outputs into props before sending to the iframe */
-  function mergedProps(base: Record<string, unknown>) {
-    return { ...base, _outputs: widgetOutputs }
-  }
+  // Refs so the stable onMessage listener always reads the latest values
+  const propsRef = useRef(props)
+  propsRef.current = props
+  const widgetOutputsRef = useRef(widgetOutputs)
+  widgetOutputsRef.current = widgetOutputs
 
   function post(msg: HostMessage) {
     iframeRef.current?.contentWindow?.postMessage(msg, '*')
   }
 
-  // Listen for messages from the iframe
+  // Listen for messages from the iframe — registered once per widgetId, not on every render
   useEffect(() => {
     function onMessage(e: MessageEvent) {
       if (e.source !== iframeRef.current?.contentWindow) return
@@ -35,7 +36,7 @@ export function IframeWidgetHost({ props }: Props) {
       if (msg.type === 'ready') {
         setReady(true)
         setError(null)
-        post({ type: 'mount', props: mergedProps(props) })
+        post({ type: 'mount', props: { ...propsRef.current, _outputs: widgetOutputsRef.current } })
       }
 
       if (msg.type === 'error') {
@@ -49,7 +50,7 @@ export function IframeWidgetHost({ props }: Props) {
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props, widgetOutputs, widgetId])
+  }, [widgetId])
 
   // Reload when code changes
   useEffect(() => {
@@ -69,7 +70,7 @@ export function IframeWidgetHost({ props }: Props) {
   // Send update when props or any widget's output changes
   useEffect(() => {
     if (!ready) return
-    post({ type: 'update', props: mergedProps(props) })
+    post({ type: 'update', props: { ...props, _outputs: widgetOutputs } })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props, widgetOutputs, ready])
 

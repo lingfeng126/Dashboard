@@ -65,7 +65,7 @@ interface DashboardActions {
   markClean: () => void
   setDraggingWidgetType: (type: string | null) => void
   setWidgetOutput: (widgetId: string, payload: unknown) => void
-  loadCustomWidgets: (loadedSchema?: DashboardSchema) => Promise<void>
+  loadCustomWidgets: () => Promise<void>
 }
 
 function generateId(): string {
@@ -172,7 +172,7 @@ export const useDashboardStore = create<DashboardState & DashboardActions>((set)
       widgetOutputs: { ...state.widgetOutputs, [widgetId]: payload },
     })),
 
-  loadCustomWidgets: async (loadedSchema?: DashboardSchema) => {
+  loadCustomWidgets: async () => {
     const staticDefs = registry.list().filter((d) => !d.type.startsWith('custom_'))
     try {
       const backendWidgets = await api.listWidgets()
@@ -180,14 +180,14 @@ export const useDashboardStore = create<DashboardState & DashboardActions>((set)
       customDefs.forEach((def) => registry.register(def))
       set((state) => {
         // Migrate legacy custom_* components that are missing `code` in props.
-        // Old schemas stored code in a closure; new schemas store it in props.code.
-        const schema = loadedSchema ?? state.schema
+        // Uses state.schema (already deduplicated by setSchema) rather than the
+        // raw API response, so we never re-introduce duplicate layout items.
         const codeByType = Object.fromEntries(
           backendWidgets.map((w) => [`custom_${w.id}`, w.code])
         )
         let schemaPatched = false
-        const patchedComponents = { ...schema.components }
-        for (const [widgetId, component] of Object.entries(schema.components)) {
+        const patchedComponents = { ...state.schema.components }
+        for (const [widgetId, component] of Object.entries(state.schema.components)) {
           if (
             component.type.startsWith('custom_') &&
             !component.props.code &&
@@ -200,14 +200,14 @@ export const useDashboardStore = create<DashboardState & DashboardActions>((set)
             schemaPatched = true
           }
         }
-        const nextSchema = schemaPatched
-          ? { ...schema, components: patchedComponents }
-          : schema
-        return {
-          availableWidgets: [...staticDefs, ...customDefs],
-          schema: nextSchema,
-          isDirty: schemaPatched,
+        if (schemaPatched) {
+          return {
+            availableWidgets: [...staticDefs, ...customDefs],
+            schema: { ...state.schema, components: patchedComponents },
+            isDirty: true,
+          }
         }
+        return { availableWidgets: [...staticDefs, ...customDefs] }
       })
     } catch {
       set({ availableWidgets: staticDefs })

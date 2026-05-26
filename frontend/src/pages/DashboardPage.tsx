@@ -21,7 +21,7 @@ export function DashboardPage() {
         .then((d) => {
           setSchema(d.schema_json)
           setDashboardId(d.id)
-          return loadCustomWidgets(d.schema_json)
+          return loadCustomWidgets()
         })
         .catch(() => {
           // Backend not available — work offline with seed schema
