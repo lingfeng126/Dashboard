@@ -40,6 +40,9 @@
         document.getElementById('root').style.display = '';
       }
 
+      // Signal the host that the listener is set up and ready to receive 'load'
+      window.parent.postMessage({ type: 'init' }, '*');
+
       window.addEventListener('message', function(e) {
         var msg = e.data;
         if (!msg || !msg.type) return;

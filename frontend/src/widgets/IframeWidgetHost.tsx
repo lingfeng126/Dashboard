@@ -11,6 +11,8 @@ export function IframeWidgetHost({ props }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
   const prevCodeRef = useRef<string | undefined>(undefined)
+  // true once the iframe runtime has signalled 'init' (its listener is set up)
+  const initializedRef = useRef(false)
 
   const widgetOutputs = useDashboardStore((s) => s.widgetOutputs)
   const setWidgetOutput = useDashboardStore((s) => s.setWidgetOutput)
@@ -27,11 +29,23 @@ export function IframeWidgetHost({ props }: Props) {
     iframeRef.current?.contentWindow?.postMessage(msg, '*')
   }
 
-  // Listen for messages from the iframe — registered once per widgetId, not on every render
+  // Listen for messages from the iframe — registered once per widgetId, not on every render.
+  // 'init'  → runtime listener is ready; respond with 'load' (eliminates the 50ms timer race)
+  // 'ready' → code was evaluated; respond with 'mount'
   useEffect(() => {
     function onMessage(e: MessageEvent) {
       if (e.source !== iframeRef.current?.contentWindow) return
       const msg = e.data as WidgetMessage
+
+      if (msg.type === 'init') {
+        initializedRef.current = true
+        const code = propsRef.current.code as string | undefined
+        if (code) {
+          prevCodeRef.current = code
+          setReady(false)
+          post({ type: 'load', code })
+        }
+      }
 
       if (msg.type === 'ready') {
         setReady(true)
@@ -52,17 +66,17 @@ export function IframeWidgetHost({ props }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [widgetId])
 
-  // Reload when code changes
+  // Reload only when code changes *after* the runtime has already initialised.
+  // Initial load is handled by the 'init' handler above.
   useEffect(() => {
     const code = props.code as string | undefined
-    if (!code || code === prevCodeRef.current) return
+    if (!code || !initializedRef.current || code === prevCodeRef.current) return
     prevCodeRef.current = code
     setReady(false)
-    const t = setTimeout(() => post({ type: 'load', code }), 50)
+    post({ type: 'load', code })
     return () => {
-      clearTimeout(t)
-      // Reset so a remount (e.g. React StrictMode double-invoke) resends 'load'
       prevCodeRef.current = undefined
+      initializedRef.current = false
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.code])

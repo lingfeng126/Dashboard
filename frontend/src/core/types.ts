@@ -59,6 +59,7 @@ export type HostMessage =
 
 /** Messages sent from the iframe back to the host */
 export type WidgetMessage =
-  | { type: 'ready' }
+  | { type: 'init' }   // iframe script loaded, listener ready — host should send 'load'
+  | { type: 'ready' }  // code evaluated successfully — host should send 'mount'
   | { type: 'event'; payload: unknown }
   | { type: 'error'; message: string }
