@@ -1,6 +1,20 @@
 import { create } from 'zustand'
-import type { DashboardSchema, LayoutItem } from '@/core/types'
+import type { DashboardSchema, LayoutItem, WidgetDefinition } from '@/core/types'
 import { registry } from '@/core/registry'
+import { api, type BackendWidget } from '@/services/api'
+
+// Custom widgets behave exactly like AiWidget: code lives in defaultProps → stored in
+// the dashboard schema → Canvas renders them via IframeWidgetHost without any registry
+// render function. This removes the store→IframeWidgetHost circular dependency.
+function backendWidgetToDefinition(w: BackendWidget): WidgetDefinition {
+  return {
+    type: `custom_${w.id}`,
+    name: w.name,
+    render: () => null, // Canvas handles custom_* types directly
+    configSchema: w.config_schema,
+    defaultProps: { ...w.default_props, code: w.code },
+  }
+}
 
 const SEED_SCHEMA: DashboardSchema = {
   layout: {
@@ -35,6 +49,8 @@ interface DashboardState {
   draggingWidgetType: string | null
   /** Runtime-only: last event payload fired by each widget, keyed by widget id */
   widgetOutputs: Record<string, unknown>
+  /** All palette-visible widget definitions: static (text/metric/ai) + custom from backend */
+  availableWidgets: WidgetDefinition[]
 }
 
 interface DashboardActions {
@@ -49,12 +65,11 @@ interface DashboardActions {
   markClean: () => void
   setDraggingWidgetType: (type: string | null) => void
   setWidgetOutput: (widgetId: string, payload: unknown) => void
+  loadCustomWidgets: (loadedSchema?: DashboardSchema) => Promise<void>
 }
 
-let nextWidgetCounter = 3
-
 function generateId(): string {
-  return `w${nextWidgetCounter++}`
+  return `w_${crypto.randomUUID().slice(0, 8)}`
 }
 
 function findNextPosition(items: LayoutItem[]): { x: number; y: number } {
@@ -71,6 +86,7 @@ export const useDashboardStore = create<DashboardState & DashboardActions>((set)
   isDirty: false,
   draggingWidgetType: null,
   widgetOutputs: {},
+  availableWidgets: [],
 
   addWidget: (type, itemOverrides = {}) => {
     const def = registry.get(type)
@@ -138,7 +154,16 @@ export const useDashboardStore = create<DashboardState & DashboardActions>((set)
 
   selectWidget: (id) => set({ selectedWidgetId: id }),
   setMode: (mode) => set({ mode, selectedWidgetId: null }),
-  setSchema: (schema) => set({ schema, isDirty: false }),
+  setSchema: (schema) => {
+    // Deduplicate layout items by id (guards against corrupted saved schemas)
+    const seen = new Set<string>()
+    const items = schema.layout.items.filter((item) => {
+      if (seen.has(item.id)) return false
+      seen.add(item.id)
+      return true
+    })
+    set({ schema: { ...schema, layout: { ...schema.layout, items } }, isDirty: false })
+  },
   setDashboardId: (id) => set({ dashboardId: id }),
   markClean: () => set({ isDirty: false }),
   setDraggingWidgetType: (type) => set({ draggingWidgetType: type }),
@@ -146,4 +171,46 @@ export const useDashboardStore = create<DashboardState & DashboardActions>((set)
     set((state) => ({
       widgetOutputs: { ...state.widgetOutputs, [widgetId]: payload },
     })),
+
+  loadCustomWidgets: async (loadedSchema?: DashboardSchema) => {
+    const staticDefs = registry.list().filter((d) => !d.type.startsWith('custom_'))
+    try {
+      const backendWidgets = await api.listWidgets()
+      const customDefs = backendWidgets.map(backendWidgetToDefinition)
+      customDefs.forEach((def) => registry.register(def))
+      set((state) => {
+        // Migrate legacy custom_* components that are missing `code` in props.
+        // Old schemas stored code in a closure; new schemas store it in props.code.
+        const schema = loadedSchema ?? state.schema
+        const codeByType = Object.fromEntries(
+          backendWidgets.map((w) => [`custom_${w.id}`, w.code])
+        )
+        let schemaPatched = false
+        const patchedComponents = { ...schema.components }
+        for (const [widgetId, component] of Object.entries(schema.components)) {
+          if (
+            component.type.startsWith('custom_') &&
+            !component.props.code &&
+            codeByType[component.type]
+          ) {
+            patchedComponents[widgetId] = {
+              ...component,
+              props: { ...component.props, code: codeByType[component.type] },
+            }
+            schemaPatched = true
+          }
+        }
+        const nextSchema = schemaPatched
+          ? { ...schema, components: patchedComponents }
+          : schema
+        return {
+          availableWidgets: [...staticDefs, ...customDefs],
+          schema: nextSchema,
+          isDirty: schemaPatched,
+        }
+      })
+    } catch {
+      set({ availableWidgets: staticDefs })
+    }
+  },
 }))

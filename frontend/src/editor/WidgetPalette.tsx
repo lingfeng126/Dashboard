@@ -2,8 +2,9 @@ import { registry } from '@/core/registry'
 import { useDashboardStore } from '@/store/dashboardStore'
 
 export function WidgetPalette() {
-  const { addWidget, setDraggingWidgetType } = useDashboardStore()
-  const widgets = registry.list()
+  const { addWidget, setDraggingWidgetType, availableWidgets } = useDashboardStore()
+  // Fall back to the static registry list while the async fetch hasn't resolved yet
+  const widgets = availableWidgets.length > 0 ? availableWidgets : registry.list()
 
   return (
     <aside className="w-48 border-r border-gray-200 bg-white p-3 flex flex-col gap-2 shrink-0">

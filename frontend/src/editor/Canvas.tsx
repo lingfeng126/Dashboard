@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import ReactGridLayout from 'react-grid-layout'
 import { useDashboardStore } from '@/store/dashboardStore'
 import { registry } from '@/core/registry'
+import { IframeWidgetHost } from '@/widgets/IframeWidgetHost'
 
 const ROW_HEIGHT = 60
 const PADDING = 16 // matches p-4
@@ -34,13 +35,12 @@ export function Canvas() {
     return () => observer.disconnect()
   }, [])
 
-  const layout = schema.layout.items.map((item) => ({
+  const layout = schema.layout.items.filter((item) => !!schema.components[item.id]).map((item) => ({
     i: item.id,
     x: item.x,
     y: item.y,
     w: item.w,
     h: item.h,
-    // static in view mode — fully locks drag and resize
     static: !isEdit,
   }))
 
@@ -48,8 +48,6 @@ export function Canvas() {
     if (!isEdit) return
     updateLayout(newLayout.map((l) => ({ id: l.i, x: l.x, y: l.y, w: l.w, h: l.h })))
   }
-
-  // --- External drop: handled at container level (more reliable than isDroppable) ---
 
   function handleDragOver(e: React.DragEvent<HTMLDivElement>) {
     if (!isEdit || !e.dataTransfer.types.includes('widgettype')) return
@@ -75,6 +73,16 @@ export function Canvas() {
 
     addWidget(type, { x: col, y: row, w: widgetW, h: 3 })
     setDraggingWidgetType(null)
+  }
+
+  function renderWidget(type: string, props: Record<string, unknown>) {
+    // custom_* widgets: code is stored in props.code (like AiWidget); render directly
+    if (type.startsWith('custom_')) {
+      return <IframeWidgetHost props={props} />
+    }
+    const def = registry.get(type)
+    if (def) return def.render(props)
+    return <div className="text-xs text-red-500">Unknown widget: {type}</div>
   }
 
   return (
@@ -103,11 +111,10 @@ export function Canvas() {
           onLayoutChange={handleLayoutChange}
           resizeHandles={['se', 'sw']}
         >
-          {schema.layout.items.map((item) => {
+          {schema.layout.items.filter((item) => !!schema.components[item.id]).map((item) => {
             const component = schema.components[item.id]
-            if (!component) return null
-            const def = registry.get(component.type)
             const isSelected = selectedWidgetId === item.id
+            const widgetProps = { ...component.props, _widgetId: item.id }
 
             return (
               <div
@@ -120,14 +127,7 @@ export function Canvas() {
                 ].join(' ')}
               >
                 <div className="h-full p-3 relative">
-                  {def ? (
-                    // Inject _widgetId so iframe widgets can register their outputs
-                    def.render({ ...component.props, _widgetId: item.id })
-                  ) : (
-                    <div className="text-xs text-red-500">Unknown widget: {component.type}</div>
-                  )}
-                  {/* Overlay captures clicks in edit mode — needed for iframe-based widgets
-                      where mouse events don't bubble out of the iframe */}
+                  {renderWidget(component.type, widgetProps)}
                   {isEdit && !isSelected && (
                     <div
                       className="absolute inset-0 cursor-pointer"

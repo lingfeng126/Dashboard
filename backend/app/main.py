@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import Base, engine
-from app.routers import dashboards
+from app.routers import dashboards, widgets
 
 # Create tables on startup (fine for MVP; use Alembic for migrations later)
 Base.metadata.create_all(bind=engine)
@@ -16,3 +16,4 @@ app.add_middleware(
 )
 
 app.include_router(dashboards.router, prefix="/api")
+app.include_router(widgets.router, prefix="/api")

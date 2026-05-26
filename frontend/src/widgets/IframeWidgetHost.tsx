@@ -58,7 +58,11 @@ export function IframeWidgetHost({ props }: Props) {
     prevCodeRef.current = code
     setReady(false)
     const t = setTimeout(() => post({ type: 'load', code }), 50)
-    return () => clearTimeout(t)
+    return () => {
+      clearTimeout(t)
+      // Reset so a remount (e.g. React StrictMode double-invoke) resends 'load'
+      prevCodeRef.current = undefined
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.code])
 
